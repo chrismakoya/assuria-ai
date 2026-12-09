@@ -8,68 +8,145 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f3f5f9;color:#17233b;font-family:Arial,sans-serif}
-header{background:#142544;color:white;padding:25px}
+header{background:#142544;color:white;padding:28px 20px}
+header p{color:#d5deef}
 main{max-width:850px;margin:30px auto;padding:15px}
 .card{background:white;padding:22px;border-radius:14px;margin-bottom:18px}
-h1{margin:0;font-size:26px}
+h1{margin:0;font-size:27px}
 h2{font-size:19px}
-p{color:#64748b}
-textarea{width:100%;min-height:130px;padding:12px;border:1px solid #ccd3df;border-radius:8px;font:14px Arial}
-button{background:#2359bd;color:white;border:0;border-radius:8px;padding:13px 20px;font-weight:bold;margin-top:12px}
-.result{padding:12px;border-bottom:1px solid #eee}
-.ok{color:#16834a}.missing{color:#bd6b16}
-small{color:#718096}
+p{color:#64748b;line-height:1.5}
+textarea{width:100%;min-height:145px;padding:13px;border:1px solid #ccd3df;border-radius:8px;font:14px Arial}
+button{background:#2359bd;color:white;border:0;border-radius:8px;padding:14px 20px;font-weight:bold;margin-top:12px;width:100%}
+.result{padding:15px 0;border-bottom:1px solid #eee}
+.ok{color:#16834a;font-weight:bold}
+.bad{color:#bd3434;font-weight:bold}
+.warn{color:#b7791f;font-weight:bold}
+small{color:#718096;line-height:1.5}
+.tag{display:inline-block;padding:5px 9px;border-radius:6px;background:#edf2f7;font-size:12px}
 </style>
 </head>
 <body>
 <header>
 <h1>ASSURIA AI</h1>
-<p style="color:#d5deef">Construction Insurance Compliance Assistant</p>
+<p>Construction Insurance Compliance Assistant</p>
+<span class="tag">Version 2.0 — Contrôle des garanties</span>
 </header>
 <main>
 <section class="card">
 <h2>01 — Exigences du marché</h2>
-<p>Collez les garanties exigées par votre cahier des charges.</p>
-<textarea id="requirements" placeholder="Exemple : RC professionnelle : 1 000 000 € par sinistre.&#10;Dommages immatériels : 500 000 €.&#10;Garantie décennale obligatoire."></textarea>
+<p>Collez les garanties et montants exigés par votre marché. Une exigence par ligne.</p>
+<textarea id="requirements" placeholder="RC professionnelle : 1 000 000 € par sinistre&#10;Garantie décennale obligatoire&#10;Dommages immatériels : 500 000 €&#10;Franchise maximale : 10 000 €"></textarea>
 </section>
 <section class="card">
 <h2>02 — Attestation d'assurance</h2>
-<p>Collez le texte de l'attestation à contrôler.</p>
-<textarea id="certificate" placeholder="Collez ici le texte de l'attestation d'assurance..."></textarea>
-<button onclick="analyze()">Analyser la conformité</button>
+<p>Collez le texte de l'attestation à contrôler. Une garantie par ligne si possible.</p>
+<textarea id="certificate" placeholder="Responsabilité civile professionnelle : 1 000 000 € par sinistre&#10;Garantie décennale souscrite&#10;Dommages immatériels : 300 000 €&#10;Franchise : 15 000 €"></textarea>
+<button onclick="analyze()">Lancer le contrôle</button>
 </section>
 <section class="card" id="results" hidden>
-<h2>03 — Rapport d'analyse</h2>
+<h2>03 — Rapport de conformité</h2>
+<div id="summary"></div>
 <div id="output"></div>
-<small>Analyse indicative par détection de mots-clés. Une validation humaine reste nécessaire.</small>
+<button onclick="window.print()">Imprimer le rapport</button>
+<p><small>Outil de précontrôle indicatif. Il ne remplace ni la lecture intégrale des contrats, ni la validation d'un professionnel de l'assurance.</small></p>
 </section>
 </main>
 <script>
+const rules=[
+{name:"RC professionnelle",regex:/responsabilit[eé]\s+civile|rc\s*(?:professionnelle|pro)/i},
+{name:"Décennale",regex:/d[eé]cennale|responsabilit[eé]\s+d[eé]cennale/i},
+{name:"Tous risques chantier",regex:/tous\s*risques\s*chantier|trc/i},
+{name:"Dommages immatériels",regex:/dommages?\s+immat[eé]riels?|immat[eé]riels?\s+cons[eé]cutifs/i},
+{name:"Franchise",regex:/franchise/i}
+];
+
+function amount(text){
+const matches=[...text.matchAll(/(\d[\d\s.,]*)\s*(?:€|euros?)/gi)];
+if(!matches.length)return null;
+let raw=matches[0][1].replace(/\s/g,"").replace(",",".");
+const n=Number(raw);
+return Number.isFinite(n)?n:null;
+}
+function money(n){
+return n.toLocaleString("fr-FR")+" €";
+}
+function findLine(text,rule){
+return text.split(/\n|;/).map(x=>x.trim()).filter(Boolean)
+.find(line=>rule.regex.test(line))||null;
+}
 function analyze(){
-const req=document.getElementById('requirements').value;
-const cert=document.getElementById('certificate').value;
+const req=document.getElementById("requirements").value;
+const cert=document.getElementById("certificate").value;
 if(!req.trim()||!cert.trim()){
 alert("Veuillez renseigner les deux textes.");
 return;
 }
-const terms=[
-["Responsabilité civile","responsabilité civile"],
-["Décennale","décennale"],
-["Tous risques chantier","tous risques chantier"],
-["Dommages immatériels","immatériels"],
-["Franchise","franchise"],
-["Plafond de garantie","plafond"]
-];
-let html="";
-terms.forEach(([name,word])=>{
-const required=req.toLowerCase().includes(word);
-const found=cert.toLowerCase().includes(word);
-if(required){
-html+=`<div class="result"><strong>${name}</strong> : <span class="${found?'ok':'missing'}">${found?'Mention repérée':'Mention non repérée'}</span></div>`;
+let rows=[];
+let counts={ok:0,bad:0,warn:0};
+rules.forEach(rule=>{
+const required=findLine(req,rule);
+if(!required)return;
+const found=findLine(cert,rule);
+let status,detail;
+if(!found){
+status="bad";
+detail="Garantie ou mention non repérée dans l'attestation.";
+}else{
+const expected=amount(required);
+const actual=amount(found);
+if(expected===null){
+status="ok";
+detail="Mention repérée. Vérification des conditions contractuelles nécessaire.";
+}else if(actual===null){
+status="warn";
+detail="Garantie repérée, mais montant non identifié automatiquement.";
+}else if(rule.name==="Franchise"){
+if(actual<=expected){
+status="ok";
+detail="Franchise indiquée : "+money(actual)+" — maximum exigé : "+money(expected)+".";
+}else{
+status="bad";
+detail="Franchise indiquée : "+money(actual)+" — supérieure au maximum exigé de "+money(expected)+".";
 }
+}else{
+if(actual>=expected){
+status="ok";
+detail="Montant indiqué : "+money(actual)+" — minimum exigé : "+money(expected)+".";
+}else{
+status="bad";
+detail="Montant indiqué : "+money(actual)+" — inférieur au minimum exigé de "+money(expected)+".";
+}
+}
+}
+counts[status]++;
+rows.push({name:rule.name,status,detail});
 });
-if(!html) html="<p>Aucune garantie de la liste de contrôle détectée dans les exigences.</p>";
-document.getElementById("output").innerHTML=html;
+const summary=document.getElementById("summary");
+const output=document.getElementById("output");
+summary.textContent="";
+output.textContent="";
+const total=rows.length;
+const title=document.createElement("h3");
+title.textContent=counts.bad+" anomalie(s) · "+counts.warn+" vérification(s) nécessaire(s) · "+counts.ok+" conforme(s)";
+summary.appendChild(title);
+if(!total){
+const p=document.createElement("p");
+p.textContent="Aucune garantie reconnue dans les exigences. Vérifiez les termes utilisés.";
+summary.appendChild(p);
+}
+rows.forEach(row=>{
+const div=document.createElement("div");
+div.className="result";
+const strong=document.createElement("strong");
+strong.textContent=row.name+" : ";
+const span=document.createElement("span");
+span.className=row.status==="ok"?"ok":row.status==="bad"?"bad":"warn";
+span.textContent=row.status==="ok"?"Conforme":row.status==="bad"?"Non conforme":"À vérifier";
+const p=document.createElement("p");
+p.textContent=row.detail;
+div.append(strong,span,p);
+output.appendChild(div);
+});
 document.getElementById("results").hidden=false;
 document.getElementById("results").scrollIntoView({behavior:"smooth"});
 }
