@@ -1,0 +1,78 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASSURIA AI</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f9;color:#17233b;font-family:Arial,sans-serif}
+header{background:#142544;color:white;padding:25px}
+main{max-width:850px;margin:30px auto;padding:15px}
+.card{background:white;padding:22px;border-radius:14px;margin-bottom:18px}
+h1{margin:0;font-size:26px}
+h2{font-size:19px}
+p{color:#64748b}
+textarea{width:100%;min-height:130px;padding:12px;border:1px solid #ccd3df;border-radius:8px;font:14px Arial}
+button{background:#2359bd;color:white;border:0;border-radius:8px;padding:13px 20px;font-weight:bold;margin-top:12px}
+.result{padding:12px;border-bottom:1px solid #eee}
+.ok{color:#16834a}.missing{color:#bd6b16}
+small{color:#718096}
+</style>
+</head>
+<body>
+<header>
+<h1>ASSURIA AI</h1>
+<p style="color:#d5deef">Construction Insurance Compliance Assistant</p>
+</header>
+<main>
+<section class="card">
+<h2>01 — Exigences du marché</h2>
+<p>Collez les garanties exigées par votre cahier des charges.</p>
+<textarea id="requirements" placeholder="Exemple : RC professionnelle : 1 000 000 € par sinistre.&#10;Dommages immatériels : 500 000 €.&#10;Garantie décennale obligatoire."></textarea>
+</section>
+<section class="card">
+<h2>02 — Attestation d'assurance</h2>
+<p>Collez le texte de l'attestation à contrôler.</p>
+<textarea id="certificate" placeholder="Collez ici le texte de l'attestation d'assurance..."></textarea>
+<button onclick="analyze()">Analyser la conformité</button>
+</section>
+<section class="card" id="results" hidden>
+<h2>03 — Rapport d'analyse</h2>
+<div id="output"></div>
+<small>Analyse indicative par détection de mots-clés. Une validation humaine reste nécessaire.</small>
+</section>
+</main>
+<script>
+function analyze(){
+const req=document.getElementById('requirements').value;
+const cert=document.getElementById('certificate').value;
+if(!req.trim()||!cert.trim()){
+alert("Veuillez renseigner les deux textes.");
+return;
+}
+const terms=[
+["Responsabilité civile","responsabilité civile"],
+["Décennale","décennale"],
+["Tous risques chantier","tous risques chantier"],
+["Dommages immatériels","immatériels"],
+["Franchise","franchise"],
+["Plafond de garantie","plafond"]
+];
+let html="";
+terms.forEach(([name,word])=>{
+const required=req.toLowerCase().includes(word);
+const found=cert.toLowerCase().includes(word);
+if(required){
+html+=`<div class="result"><strong>${name}</strong> : <span class="${found?'ok':'missing'}">${found?'Mention repérée':'Mention non repérée'}</span></div>`;
+}
+});
+if(!html) html="<p>Aucune garantie de la liste de contrôle détectée dans les exigences.</p>";
+document.getElementById("output").innerHTML=html;
+document.getElementById("results").hidden=false;
+document.getElementById("results").scrollIntoView({behavior:"smooth"});
+}
+</script>
+</body>
+</html>
